@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Brand charcoal rounded square (--brand-charcoal, --radius-icon: 22%) -->
+  <rect width="512" height="512" rx="112.64" fill="#253238" />
+  <!-- Square dot of the "i" (--brand-steel) -->
+  <rect x="92" y="96" width="84" height="84" fill="#B9B9C3" />
+  <!-- Stem of the "i" (--brand-white) -->
+  <rect x="92" y="210" width="84" height="206" fill="#FFFFFF" />
+  <!-- Geometric heavy "o" (--brand-white) -->
+  <path
+    fill="#FFFFFF"
+    fill-rule="evenodd"
+    d="M308 204c61.856 0 112 48.353 112 108s-50.144 108-112 108-112-48.353-112-108 50.144-108 112-108Zm0 64c-23.196 0-42 19.7-42 44s18.804 44 42 44 42-19.7 42-44-18.804-44-42-44Z"
+  />
+</svg>

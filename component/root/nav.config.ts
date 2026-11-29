@@ -10,6 +10,6 @@ export const primaryNav: NavItem[] = [
 ];
 
 export const navActions = {
-  login: { label: "Log in", href: "/login" },
-  cta: { label: "Unlock access", href: "/register" },
+  login: { label: "Log in", href: "/sign-in" },
+  cta: { label: "Unlock access", href: "/sign-up" },
 } as const;

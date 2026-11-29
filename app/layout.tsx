@@ -11,7 +11,11 @@ export const metadata: Metadata = {
   title: "Street IO",
   description: "Access the Streets.",
   icons: {
-    icon: "/favicon.png",
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon.png", type: "image/png", sizes: "512x512" },
+    ],
+    apple: "/favicon.png",
   },
 };
 

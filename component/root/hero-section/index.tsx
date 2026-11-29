@@ -25,7 +25,7 @@ export default function Hero({
   title = "The lessons nobody puts on the syllabus",
   highlight = "nobody",
   subtitle = "In-depth articles on the topics people avoid talking about — researched, plain-spoken and unlocked with a membership.",
-  primaryAction = { label: "Get access", href: "/register" },
+  primaryAction = { label: "Get access", href: "/sign-up" },
   secondaryAction = { label: "Learn more", href: "#about" },
 }: HeroProps) {
   useEffect(() => {
