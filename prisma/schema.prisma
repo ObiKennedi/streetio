@@ -1,0 +1,418 @@
+// =============================================================================
+// Street IO — Prisma schema
+// Prisma 7 · PostgreSQL · Better Auth (email/password + Google) · manual bank deposits
+//
+// Model: the admin uploads articles → users transfer money to the admin's
+// bank account and upload the receipt → an admin confirms it and the wallet
+// is credited → users buy articles from their balance → bought articles sit
+// in their library.
+//
+// Money is stored as integers in kobo (NGN). ₦500 → 50000
+// =============================================================================
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  // URL lives in prisma.config.ts (Prisma 7)
+}
+
+// -----------------------------------------------------------------------------
+// Enums
+// -----------------------------------------------------------------------------
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum ArticleStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED // hidden from the store, still readable by people who bought it
+}
+
+enum TransactionType {
+  CREDIT // money into the wallet
+  DEBIT // money out of the wallet
+}
+
+enum TransactionReason {
+  FUNDING // bank deposit confirmed by an admin (CREDIT)
+  PURCHASE // bought an article          (DEBIT)
+  REFUND // purchase reversed by admin  (CREDIT)
+  ADJUSTMENT // manual correction by admin  (CREDIT or DEBIT)
+}
+
+enum TransactionStatus {
+  PENDING // deposit receipt uploaded, waiting for an admin to confirm
+  SUCCESS
+  REJECTED // deposit an admin couldn't match to a real transfer
+  REVERSED
+}
+
+/// How the user agreed to a policy
+enum PolicyAcceptanceMethod {
+  SIGN_UP_FORM // ticked the box on the email/password sign-up form
+  GOOGLE_SIGN_UP // ticked the box before continuing with Google
+  PROMPT // agreed on /accept-policy (Google sign-in without the box, or a new policy version)
+}
+
+enum ContactStatus {
+  NEW
+  READ
+  REPLIED
+  ARCHIVED
+}
+
+// -----------------------------------------------------------------------------
+// Better Auth core — field names must match Better Auth's expectations.
+// -----------------------------------------------------------------------------
+
+model User {
+  id            String   @id
+  name          String
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  image         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // ---- Street IO additional fields (declare in auth.ts → user.additionalFields)
+  role                UserRole  @default(USER)
+  /// Short code users put in their transfer narration so admins can match deposits
+  depositCode         String?   @unique
+  deletionRequestedAt DateTime? // privacy §06: purge within 30 days
+  suspendedAt         DateTime? // set by an admin for policy breaches; blocks sign-in
+  suspendedReason     String?
+
+  sessions Session[]
+  accounts Account[]
+
+  wallet            Wallet?
+  policyAcceptances PolicyAcceptance[]
+  depositsReviewed  WalletTransaction[]   @relation("DepositReviewer")
+  purchases         Purchase[] // the library
+  readingProgress   ReadingProgress[]
+  articlesCreated   Article[]             @relation("ArticleCreatedBy")
+  newsletter        NewsletterSubscriber?
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String // "credential" | "google"
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String? // hash, credential provider only
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// -----------------------------------------------------------------------------
+// Policy consent — evidence that a user agreed to the Anti-Scam Policy
+// -----------------------------------------------------------------------------
+
+model PolicyAcceptance {
+  id         String                 @id @default(cuid())
+  policy     String // "anti-scam"
+  version    String // e.g. "2026-11-28" — bump to make everyone re-accept
+  method     PolicyAcceptanceMethod
+  acceptedAt DateTime               @default(now())
+  ipAddress  String?
+  userAgent  String?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, policy, version])
+  @@map("policy_acceptance")
+}
+
+// -----------------------------------------------------------------------------
+// Store — articles the admin uploads
+// -----------------------------------------------------------------------------
+
+model Category {
+  id          String  @id @default(cuid())
+  name        String  @unique
+  slug        String  @unique
+  description String?
+  sortOrder   Int     @default(0)
+
+  articles Article[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("category")
+}
+
+model Article {
+  id    String @id @default(cuid())
+  slug  String @unique
+  title String
+
+  // ---- PUBLIC: what the user sees before buying
+  /// One-liner for cards and meta description
+  summary       String  @db.VarChar(200)
+  /// What you're buying: what it teaches, what's inside, who it's for (Markdown)
+  description   String  @db.Text
+  coverImage    String?
+  coverAlt      String?
+  /// Cloudinary public_id, used to delete the old image when it's replaced
+  coverPublicId String?
+  readingTime   Int     @default(1) // minutes, computed on save
+
+  // ---- LOCKED: only served to buyers (and admins)
+  /// The article body (Markdown)
+  content String        @db.Text
+  tools   ArticleTool[]
+
+  /// Price in kobo. 0 = free (still added to the library on "Get").
+  price    Int
+  currency String @default("NGN") @db.Char(3)
+
+  status      ArticleStatus @default(DRAFT)
+  publishedAt DateTime?
+  featured    Boolean       @default(false) // landing page hero / top picks
+
+  seoTitle       String?
+  seoDescription String?
+
+  categoryId  String?
+  category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  createdById String?
+  createdBy   User?     @relation("ArticleCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  purchases       Purchase[]
+  readingProgress ReadingProgress[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, publishedAt(sort: Desc)])
+  @@index([featured, status])
+  @@index([categoryId])
+  @@map("article")
+}
+
+/// Links to the tools needed to carry out what the article teaches.
+/// Locked with the content — the store page only shows how many there are.
+model ArticleTool {
+  id          String  @id @default(cuid())
+  name        String
+  url         String
+  description String? @db.VarChar(280) // what it's for in this article
+  sortOrder   Int     @default(0)
+
+  articleId String
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([articleId, sortOrder])
+  @@map("article_tool")
+}
+
+// -----------------------------------------------------------------------------
+// Wallet
+// -----------------------------------------------------------------------------
+
+/// One per user, created on sign-up. `balance` is a cached total of the
+/// user's SUCCESS transactions; only change it inside a DB transaction
+/// alongside the WalletTransaction that explains it.
+model Wallet {
+  id       String @id @default(cuid())
+  balance  Int    @default(0) // kobo, never negative (see CHECK in migration)
+  currency String @default("NGN") @db.Char(3)
+
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  transactions WalletTransaction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("wallet")
+}
+
+/// The wallet's transaction history (append-only ledger).
+model WalletTransaction {
+  id        String            @id @default(cuid())
+  /// Unique reference shown to the user and admin (DEP-…, PUR-…, RFD-…, ADJ-…)
+  reference String            @unique
+  type      TransactionType
+  reason    TransactionReason
+  status    TransactionStatus @default(PENDING)
+
+  amount        Int // kobo, always positive — `type` gives the direction
+  balanceBefore Int? // set when status becomes SUCCESS
+  balanceAfter  Int?
+  description   String // "Wallet top-up", "Bought: How the fuel subsidy worked"
+
+  // ---- FUNDING: manual bank deposit
+  /// What the user said they sent, in kobo. `amount` is what the admin confirmed.
+  claimedAmount   Int?
+  /// Name on the account the money came from, as typed by the user
+  senderName      String?
+  /// Receipt stored privately in Cloudinary (type "private")
+  receiptPublicId String?
+  receiptFormat   String? // jpg | png | webp | pdf
+  reviewedAt      DateTime?
+  /// Shown to the user: why it was rejected, or a note on the amount received
+  reviewNote      String?
+  reviewedById    String?
+  reviewedBy      User?     @relation("DepositReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  metadata Json?
+
+  walletId String
+  wallet   Wallet    @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  purchase Purchase? // set when reason = PURCHASE
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([walletId, createdAt(sort: Desc)])
+  @@index([reason, status, createdAt])
+  @@map("wallet_transaction")
+}
+
+/// Where users send deposits. Managed in Admin → Settings; active ones are
+/// shown on the deposit page.
+model BankAccount {
+  id            String  @id @default(cuid())
+  bankName      String
+  accountName   String
+  accountNumber String
+  active        Boolean @default(true)
+  sortOrder     Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("bank_account")
+}
+
+// -----------------------------------------------------------------------------
+// Library — what each user has bought
+// -----------------------------------------------------------------------------
+
+model Purchase {
+  id String @id @default(cuid())
+
+  /// Price paid at the time, in kobo (the article price may change later)
+  pricePaid  Int
+  currency   String    @default("NGN") @db.Char(3)
+  refunded   Boolean   @default(false) // refunded purchases leave the library
+  refundedAt DateTime?
+
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  articleId String
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Restrict)
+
+  transactionId String?            @unique // null for free articles
+  transaction   WalletTransaction? @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, articleId]) // can't buy the same article twice
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("purchase")
+}
+
+/// "Continue reading" in the library.
+model ReadingProgress {
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  articleId   String
+  article     Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  percent     Int       @default(0) // 0–100
+  completedAt DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  @@id([userId, articleId])
+  @@index([userId, updatedAt(sort: Desc)])
+  @@map("reading_progress")
+}
+
+// -----------------------------------------------------------------------------
+// Landing page forms
+// -----------------------------------------------------------------------------
+
+model ContactMessage {
+  id      String        @id @default(cuid())
+  name    String
+  email   String
+  subject String?
+  message String        @db.Text
+  status  ContactStatus @default(NEW)
+
+  createdAt DateTime @default(now())
+
+  @@index([status, createdAt(sort: Desc)])
+  @@map("contact_message")
+}
+
+/// Optional newsletter (consent-based, privacy §03). Works without an account.
+model NewsletterSubscriber {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  confirmedAt    DateTime? // double opt-in via Resend
+  unsubscribedAt DateTime?
+  token          String    @unique @default(cuid()) // confirm / unsubscribe links
+
+  userId String? @unique
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@map("newsletter_subscriber")
+}

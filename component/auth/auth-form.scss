@@ -1,0 +1,202 @@
+.auth-form {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+
+  &__header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+
+  &__title {
+    font-family: var(--font-display);
+    font-size: var(--text-3xl);
+    font-weight: var(--font-weight-black);
+    letter-spacing: var(--tracking-display);
+    line-height: var(--leading-tight);
+    color: var(--color-text);
+  }
+
+  &__lead {
+    font-size: var(--text-base);
+    line-height: var(--leading-body);
+    color: var(--color-text-muted);
+
+    strong { color: var(--color-text); }
+  }
+
+  // ---- Policy agreement — first thing on the form, on purpose
+  &__policy {
+    display: flex;
+    gap: var(--space-3);
+    align-items: flex-start;
+    padding: var(--space-4);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xs);
+    font-size: var(--text-sm);
+    line-height: var(--leading-body);
+    color: var(--color-text);
+    cursor: pointer;
+
+    a {
+      color: var(--color-text);
+      font-weight: var(--font-weight-semibold);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    &:has(:checked) { border-color: var(--color-border-strong); }
+  }
+
+  &__checkbox {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+    accent-color: var(--color-primary);
+    cursor: pointer;
+  }
+
+  &__note {
+    margin-top: calc(var(--space-2) * -1);
+    font-size: var(--text-xs);
+    line-height: var(--leading-body);
+    color: var(--color-text-muted);
+
+    a {
+      color: inherit;
+      text-decoration: underline;
+    }
+  }
+
+  // ---- Fields
+  &__field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  &__label {
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-text);
+  }
+
+  &__input {
+    height: 44px;
+    padding: 0 var(--space-3);
+    font-size: var(--text-base);
+    color: var(--color-text);
+    background: var(--color-bg);
+    border: 1px solid var(--color-steel-700);
+    border-radius: var(--radius-xs);
+
+    &:focus-visible {
+      outline: 2px solid var(--color-focus-ring);
+      outline-offset: 2px;
+    }
+  }
+
+  &__hint {
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+
+  &__error {
+    padding: var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--color-danger);
+    background: color-mix(in srgb, var(--color-danger) 6%, var(--color-bg));
+    border-radius: var(--radius-xs);
+  }
+
+  // ---- Buttons
+  &__btn {
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-semibold);
+    border-radius: var(--radius-xs);
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: background-color var(--duration-fast) var(--ease-out);
+
+    &:focus-visible {
+      outline: 2px solid var(--color-focus-ring);
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    &--primary {
+      background: var(--color-primary);
+      color: var(--color-on-primary);
+
+      &:hover:not(:disabled) { background: var(--color-primary-hover); }
+    }
+
+    &--google {
+      background: var(--color-bg);
+      color: var(--color-text);
+      border-color: var(--color-steel-700);
+
+      &:hover:not(:disabled) { background: var(--color-surface-sunken); }
+    }
+  }
+
+  &__divider {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+
+    &::before,
+    &::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--color-border);
+    }
+  }
+
+  &__switch {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    text-align: center;
+
+    a {
+      color: var(--color-text);
+      font-weight: var(--font-weight-semibold);
+    }
+  }
+}
+
+.auth-form__check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-text);
+  cursor: pointer;
+
+  input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--color-primary);
+  }
+}
