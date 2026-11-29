@@ -11,7 +11,9 @@ import "server-only";
 
 const API = "https://api.telegram.org";
 
-export const telegramConfigured = () => Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID);
+const getChatId = () => process.env.TELEGRAM_CHAT_ID || process.env.TELEGRAM_ADMIN_CHAT_ID;
+
+export const telegramConfigured = () => Boolean(process.env.TELEGRAM_BOT_TOKEN && getChatId());
 
 /** Telegram HTML mode: <, > and & outside tags must be entities. */
 export const tgEscape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -20,7 +22,7 @@ type Button = { text: string; url: string };
 
 async function call(method: string, payload: Record<string, unknown>) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
+  const chatId = getChatId();
   if (!token || !chatId) return { ok: false, description: "Telegram is not configured" };
 
   const res = await fetch(`${API}/bot${token}/${method}`, {

@@ -37,12 +37,27 @@ export async function getDepositCode(userId: string) {
 /** Unique deposit reference, easy to read out: DEP-8K2QJ7MX */
 export const newDepositReference = () => `DEP-${randomCode(8)}`;
 
-export const getActiveBankAccounts = () =>
-  prisma.bankAccount.findMany({
-    where: { active: true },
-    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-    select: { id: true, bankName: true, accountName: true, accountNumber: true },
-  });
+export function getEnvBankAccount() {
+  const bankName = process.env.MANUAL_PAYMENT_BANK?.trim();
+  const accountNumber = process.env.MANUAL_PAYMENT_ACCOUNT_NUMBER?.trim();
+  const accountName = process.env.MANUAL_PAYMENT_ACCOUNT_NAME?.trim();
+  if (!bankName || !accountNumber || !accountName) return null;
+  return { id: "env-manual-payment", bankName, accountName, accountNumber };
+}
+
+export async function getActiveBankAccounts() {
+  const [active, total] = await Promise.all([
+    prisma.bankAccount.findMany({
+      where: { active: true },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      select: { id: true, bankName: true, accountName: true, accountNumber: true },
+    }),
+    prisma.bankAccount.count(),
+  ]);
+  if (active.length > 0 || total > 0) return active;
+  const envAccount = getEnvBankAccount();
+  return envAccount ? [envAccount] : [];
+}
 
 export const countPendingDeposits = (userId: string) =>
   prisma.walletTransaction.count({

@@ -1,12 +1,14 @@
 import { BankAccountForm, DeleteBankAccountButton, TelegramTestButton } from "@/component/admin/forms";
 import { PageHeader } from "@/component/admin/ui";
 import { listBankAccounts } from "@/lib/admin";
+import { getEnvBankAccount } from "@/lib/deposits";
 import { requireAdmin } from "@/lib/session";
 import { telegramConfigured } from "@/lib/telegram";
 
 export default async function AdminSettingsPage() {
   await requireAdmin("/admin/settings");
   const accounts = await listBankAccounts();
+  const envAccount = accounts.length === 0 ? getEnvBankAccount() : null;
   const telegram = telegramConfigured();
 
   return (
@@ -18,6 +20,14 @@ export default async function AdminSettingsPage() {
         <p className="a-field__hint">
           Active accounts appear on the user&rsquo;s Fund wallet page. With none active, deposits are paused.
         </p>
+
+        {envAccount && (
+          <p className="a-field__hint">
+            Currently showing default account from environment variables:{" "}
+            <strong>{envAccount.bankName} · {envAccount.accountNumber}</strong> ({envAccount.accountName}). Add an
+            account below to manage accounts from here instead.
+          </p>
+        )}
 
         {accounts.length > 0 && (
           <ul className="a-cat-list">
