@@ -1,6 +1,8 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useRef } from "react";
+import { useFormStatus } from "react-dom";
+import type { ContactStatus } from "@/generated/prisma/client";
 import {
   adjustWallet,
   approveDeposit,
@@ -12,6 +14,7 @@ import {
   saveBankAccount,
   saveCategory,
   sendTelegramTest,
+  setMessageStatus,
   setSuspension,
   type ActionState,
 } from "@/app/admin/actions";
@@ -44,6 +47,15 @@ function Messages({ state }: { state: ActionState }) {
   if (state.error) return <p className="form-error" role="alert">{state.error}</p>;
   if (state.ok) return <p className="form-ok" role="status">{state.ok}</p>;
   return null;
+}
+
+function SubmitButton({ label, pendingLabel, className }: { label: string; pendingLabel: string; className: string }) {
+  const { pending } = useFormStatus();
+  return (
+    <button type="submit" className={className} disabled={pending}>
+      {pending ? pendingLabel : label}
+    </button>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -119,7 +131,7 @@ export function DeleteCategoryButton({ id, name, count }: { id: string; name: st
       }}
     >
       <input type="hidden" name="id" value={id} />
-      <button type="submit" className="btn btn--quiet a-btn--danger-text">Delete</button>
+      <SubmitButton label="Delete" pendingLabel="Deleting…" className="btn btn--quiet a-btn--danger-text" />
     </form>
   );
 }
@@ -320,7 +332,17 @@ export function DeleteBankAccountButton({ id, label }: { id: string; label: stri
       }}
     >
       <input type="hidden" name="id" value={id} />
-      <button type="submit" className="btn btn--quiet a-btn--danger-text a-btn--sm">Remove</button>
+      <SubmitButton label="Remove" pendingLabel="Removing…" className="btn btn--quiet a-btn--danger-text a-btn--sm" />
+    </form>
+  );
+}
+
+export function MessageStatusButton({ id, status, label }: { id: string; status: ContactStatus; label: string }) {
+  return (
+    <form action={setMessageStatus}>
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="status" value={status} />
+      <SubmitButton label={label} pendingLabel="Saving…" className="btn btn--quiet a-btn--sm" />
     </form>
   );
 }

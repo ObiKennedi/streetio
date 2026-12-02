@@ -1054,3 +1054,61 @@ $side-width: 248px;
 
   code { font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
 }
+
+// ---- Loading skeleton ---------------------------------------------------------------
+.a-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+
+  &__head {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  &__bar,
+  &__tile {
+    display: block;
+    background: var(--color-surface-sunken);
+    border: 1px solid var(--color-border);
+    animation: a-skeleton-pulse 1.4s ease-in-out infinite;
+
+    @media (prefers-reduced-motion: reduce) { animation: none; }
+  }
+
+  &__bar {
+    height: 14px;
+    width: 100%;
+    border: none;
+
+    &--title { width: 220px; height: 34px; }
+    &--sub { width: 320px; max-width: 100%; }
+    &--md { width: 45%; height: 18px; }
+    &--sm { width: 65%; }
+  }
+
+  &__tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+
+    @media (min-width: $bp-tablet) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    @media (min-width: 1200px) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  }
+
+  &__tile { height: 96px; }
+
+  &__panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-5);
+    background: var(--color-bg);
+    border: 1px solid var(--color-border);
+  }
+}
+
+@keyframes a-skeleton-pulse {
+  50% { opacity: 0.5; }
+}

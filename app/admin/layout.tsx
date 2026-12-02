@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ExternalLink, LayoutDashboard } from "lucide-react";
 import AdminNav from "@/component/admin/admin-nav";
 import { requireAdmin } from "@/lib/session";
-import { countPendingDepositsAll, countUnreadMessages } from "@/lib/admin";
+import { getAdminNavCounts } from "@/lib/admin";
 import "@/component/shared.scss";
 import "@/component/admin/admin.scss";
 
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Admin · Street IO", robots: { index
 
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const { user } = await requireAdmin("/admin");
-  const [unread, pendingDeposits] = await Promise.all([countUnreadMessages(), countPendingDepositsAll()]);
+  const { unread, pendingDeposits } = await getAdminNavCounts();
 
   return (
     <div className="admin">

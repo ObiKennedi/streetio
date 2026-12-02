@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ContactStatus } from "@/generated/prisma/client";
-import { setMessageStatus } from "@/app/admin/actions";
+import { MessageStatusButton } from "@/component/admin/forms";
 import { PageHeader, Pager, StatusBadge } from "@/component/admin/ui";
 import { ADMIN_PAGE_SIZE, listMessages } from "@/lib/admin";
 import { requireAdmin } from "@/lib/session";
@@ -81,13 +81,12 @@ export default async function AdminInboxPage({ searchParams }: PageProps<"/admin
                       {(["READ", "REPLIED", "ARCHIVED"] as const)
                         .filter((s) => s !== m.status)
                         .map((s) => (
-                          <form key={s} action={setMessageStatus}>
-                            <input type="hidden" name="id" value={m.id} />
-                            <input type="hidden" name="status" value={s} />
-                            <button type="submit" className="btn btn--quiet a-btn--sm">
-                              Mark {s === "READ" ? "read" : s === "REPLIED" ? "replied" : "archived"}
-                            </button>
-                          </form>
+                          <MessageStatusButton
+                            key={s}
+                            id={m.id}
+                            status={s}
+                            label={`Mark ${s === "READ" ? "read" : s === "REPLIED" ? "replied" : "archived"}`}
+                          />
                         ))}
                     </div>
                   </div>

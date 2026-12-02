@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import type { ArticleStatus, ContactStatus, Prisma, TransactionReason, TransactionStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
@@ -6,70 +7,130 @@ export const ADMIN_PAGE_SIZE = 25;
 const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000);
 
 // ---------------------------------------------------------------------------
-// Overview
+// Overview & sidebar counts
 // ---------------------------------------------------------------------------
+
+/** Sidebar badge counts in a single query, deduped per request across layout & page. */
+export const getAdminNavCounts = cache(async () => {
+  const [row] = await prisma.$queryRaw<Array<{ unread: number; pendingDeposits: number }>>`
+    SELECT
+      (SELECT COUNT(*)::int FROM "contact_message" WHERE "status" = 'NEW') AS "unread",
+      (SELECT COUNT(*)::int FROM "wallet_transaction" WHERE "reason" = 'FUNDING' AND "status" = 'PENDING') AS "pendingDeposits"
+  `;
+  return {
+    unread: Number(row?.unread ?? 0),
+    pendingDeposits: Number(row?.pendingDeposits ?? 0),
+  };
+});
+
+export const countUnreadMessages = async () => (await getAdminNavCounts()).unread;
+export const countPendingDepositsAll = async () => (await getAdminNavCounts()).pendingDeposits;
+
+type OverviewStatsRow = {
+  fundingAmount: bigint | number;
+  fundingCount: number;
+  salesAmount: bigint | number;
+  salesCount: number;
+  refunds: bigint | number;
+  pendingAmount: bigint | number;
+  pendingCount: number;
+  held: bigint | number;
+  users: number;
+  newUsers: number;
+  published: number;
+  drafts: number;
+};
+
+type TopArticleRow = {
+  id: string;
+  title: string;
+  sales: number;
+  revenue: bigint | number;
+};
 
 export async function getOverview() {
   const since = daysAgo(30);
-  const ok = { status: "SUCCESS" as const, createdAt: { gte: since } };
 
-  const [funding, sales, refunds, held, users, newUsers, published, drafts, unread, top, recent, pendingDeposits] = await Promise.all([
-    prisma.walletTransaction.aggregate({ where: { reason: "FUNDING", ...ok }, _sum: { amount: true }, _count: true }),
-    prisma.walletTransaction.aggregate({ where: { reason: "PURCHASE", ...ok }, _sum: { amount: true }, _count: true }),
-    prisma.walletTransaction.aggregate({ where: { reason: "REFUND", ...ok }, _sum: { amount: true } }),
-    prisma.wallet.aggregate({ _sum: { balance: true } }),
-    prisma.user.count(),
-    prisma.user.count({ where: { createdAt: { gte: since } } }),
-    prisma.article.count({ where: { status: "PUBLISHED" } }),
-    prisma.article.count({ where: { status: "DRAFT" } }),
-    prisma.contactMessage.count({ where: { status: "NEW" } }),
-    prisma.purchase.groupBy({
-      by: ["articleId"],
-      where: { refunded: false },
-      _count: { _all: true },
-      _sum: { pricePaid: true },
-      orderBy: { _sum: { pricePaid: "desc" } },
-      take: 5,
-    }),
+  const [statsRows, topRows, recent, navCounts] = await Promise.all([
+    prisma.$queryRaw<OverviewStatsRow[]>`
+      WITH tx AS (
+        SELECT
+          COALESCE(SUM("amount") FILTER (WHERE "reason" = 'FUNDING' AND "status" = 'SUCCESS' AND "createdAt" >= ${since}), 0)::bigint AS "fundingAmount",
+          COUNT(*) FILTER (WHERE "reason" = 'FUNDING' AND "status" = 'SUCCESS' AND "createdAt" >= ${since})::int AS "fundingCount",
+          COALESCE(SUM("amount") FILTER (WHERE "reason" = 'PURCHASE' AND "status" = 'SUCCESS' AND "createdAt" >= ${since}), 0)::bigint AS "salesAmount",
+          COUNT(*) FILTER (WHERE "reason" = 'PURCHASE' AND "status" = 'SUCCESS' AND "createdAt" >= ${since})::int AS "salesCount",
+          COALESCE(SUM("amount") FILTER (WHERE "reason" = 'REFUND' AND "status" = 'SUCCESS' AND "createdAt" >= ${since}), 0)::bigint AS "refunds",
+          COALESCE(SUM("claimedAmount") FILTER (WHERE "reason" = 'FUNDING' AND "status" = 'PENDING'), 0)::bigint AS "pendingAmount",
+          COUNT(*) FILTER (WHERE "reason" = 'FUNDING' AND "status" = 'PENDING')::int AS "pendingCount"
+        FROM "wallet_transaction"
+        WHERE ("status" = 'SUCCESS' AND "createdAt" >= ${since})
+           OR ("reason" = 'FUNDING' AND "status" = 'PENDING')
+      ),
+      w AS (
+        SELECT COALESCE(SUM("balance"), 0)::bigint AS "held" FROM "wallet"
+      ),
+      u AS (
+        SELECT
+          COUNT(*)::int AS "users",
+          COUNT(*) FILTER (WHERE "createdAt" >= ${since})::int AS "newUsers"
+        FROM "user"
+      ),
+      a AS (
+        SELECT
+          COUNT(*) FILTER (WHERE "status" = 'PUBLISHED')::int AS "published",
+          COUNT(*) FILTER (WHERE "status" = 'DRAFT')::int AS "drafts"
+        FROM "article"
+      )
+      SELECT
+        tx."fundingAmount", tx."fundingCount", tx."salesAmount", tx."salesCount",
+        tx."refunds", tx."pendingAmount", tx."pendingCount",
+        w."held", u."users", u."newUsers", a."published", a."drafts"
+      FROM tx, w, u, a
+    `,
+    prisma.$queryRaw<TopArticleRow[]>`
+      SELECT
+        p."articleId" AS "id",
+        COALESCE(a."title", 'Deleted article') AS "title",
+        COUNT(*)::int AS "sales",
+        COALESCE(SUM(p."pricePaid"), 0)::bigint AS "revenue"
+      FROM "purchase" p
+      LEFT JOIN "article" a ON a."id" = p."articleId"
+      WHERE p."refunded" = false
+      GROUP BY p."articleId", a."title"
+      ORDER BY "revenue" DESC
+      LIMIT 5
+    `,
     prisma.walletTransaction.findMany({
       where: { status: { not: "PENDING" } },
       orderBy: { createdAt: "desc" },
       take: 8,
       select: transactionRowSelect,
     }),
-    prisma.walletTransaction.aggregate({ where: { reason: "FUNDING", status: "PENDING" }, _sum: { claimedAmount: true }, _count: true }),
+    getAdminNavCounts(),
   ]);
 
-  const titles = await prisma.article.findMany({
-    where: { id: { in: top.map((t) => t.articleId) } },
-    select: { id: true, title: true },
-  });
-  const titleOf = new Map(titles.map((t) => [t.id, t.title]));
+  const s = statsRows[0];
 
   return {
-    funding: { amount: funding._sum.amount ?? 0, count: funding._count },
-    sales: { amount: sales._sum.amount ?? 0, count: sales._count },
-    refunds: refunds._sum.amount ?? 0,
-    held: held._sum.balance ?? 0,
-    users,
-    newUsers,
-    published,
-    drafts,
-    unread,
-    pendingDeposits: { count: pendingDeposits._count, amount: pendingDeposits._sum.claimedAmount ?? 0 },
-    topArticles: top.map((t) => ({
-      id: t.articleId,
-      title: titleOf.get(t.articleId) ?? "Deleted article",
-      sales: t._count._all,
-      revenue: t._sum.pricePaid ?? 0,
+    funding: { amount: Number(s?.fundingAmount ?? 0), count: Number(s?.fundingCount ?? 0) },
+    sales: { amount: Number(s?.salesAmount ?? 0), count: Number(s?.salesCount ?? 0) },
+    refunds: Number(s?.refunds ?? 0),
+    held: Number(s?.held ?? 0),
+    users: Number(s?.users ?? 0),
+    newUsers: Number(s?.newUsers ?? 0),
+    published: Number(s?.published ?? 0),
+    drafts: Number(s?.drafts ?? 0),
+    unread: navCounts.unread,
+    pendingDeposits: { count: Number(s?.pendingCount ?? 0), amount: Number(s?.pendingAmount ?? 0) },
+    topArticles: topRows.map((t) => ({
+      id: t.id,
+      title: t.title,
+      sales: Number(t.sales),
+      revenue: Number(t.revenue),
     })),
     recent,
   };
 }
-
-export const countUnreadMessages = () => prisma.contactMessage.count({ where: { status: "NEW" } });
-export const countPendingDepositsAll = () =>
-  prisma.walletTransaction.count({ where: { reason: "FUNDING", status: "PENDING" } });
 
 // ---------------------------------------------------------------------------
 // Articles
@@ -93,6 +154,8 @@ export async function listArticles({ q, status }: { q?: string; status?: Article
       category: { select: { name: true } },
     },
   });
+
+  if (articles.length === 0) return [];
 
   const stats = await prisma.purchase.groupBy({
     by: ["articleId"],

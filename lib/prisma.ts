@@ -4,7 +4,23 @@ import { PrismaPg } from "@prisma/adapter-pg";
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 function createClient() {
-  const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
+  const adapter = new PrismaPg(
+    {
+      connectionString: process.env.DATABASE_URL!,
+      max: 6,
+      connectionTimeoutMillis: 10_000,
+      idleTimeoutMillis: 20_000,
+      query_timeout: 15_000,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10_000,
+      allowExitOnIdle: true,
+    },
+    {
+      onPoolError: (err) => {
+        console.error("Postgres pool error:", err.message);
+      },
+    },
+  );
   return new PrismaClient({ adapter });
 }
 

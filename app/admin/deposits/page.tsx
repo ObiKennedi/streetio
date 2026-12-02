@@ -71,7 +71,7 @@ export default async function AdminDepositsPage({ searchParams }: PageProps<"/ad
                     </a>
                   ) : (
                     <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open receipt for ${d.reference} full size`}>
-                      <img src={url} alt={`Receipt uploaded by ${user.name}`} referrerPolicy="no-referrer" />
+                      <img src={url} alt={`Receipt uploaded by ${user.name}`} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
                     </a>
                   )}
                   {url && (
