@@ -4,9 +4,8 @@ export type NavItem = {
 };
 
 export const primaryNav: NavItem[] = [
-  { label: "Articles", href: "#articles" },
-  { label: "About", href: "#about" },
-  {label: "Contact", href: "#contact"}
+  { label: "Articles", href: "/dashboard/new" },
+  { label: "Contact", href: "/contact" },
 ];
 
 export const navActions = {
